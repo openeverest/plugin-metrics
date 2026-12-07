@@ -7,6 +7,46 @@
 # service_name. Units: cores, bytes, Bps, ops (per second), ms, or empty for plain
 # numbers (ratios are given in percent).
 dashboards:
+  # plugin-duckdb runtime, scraped by the PodMonitor owned by each DuckDBEndpoint.
+  ducklake: &ducklake
+    panels:
+      - id: query-rate
+        title: Queries per second
+        unit: ops
+        queries:
+          prometheus: >-
+            sum by (outcome) (rate(duckdb_queries_total{${selector}}[${rate}]))
+      - id: active-queries
+        title: Active queries
+        queries:
+          prometheus: >-
+            sum(duckdb_queries_active{${selector}})
+      - id: query-latency
+        title: Query latency (p99)
+        unit: ms
+        queries:
+          prometheus: >-
+            histogram_quantile(0.99, sum by (le) (rate(duckdb_query_duration_seconds_bucket{${selector}}[${rate}]))) * 1000
+      - id: rejected-queries
+        title: Rejected queries per second
+        unit: ops
+        queries:
+          prometheus: >-
+            sum(rate(duckdb_queries_total{${selector},outcome="rejected"}[${rate}]))
+      - id: result-bytes
+        title: Result bytes per second
+        unit: Bps
+        queries:
+          prometheus: >-
+            sum(rate(duckdb_query_result_bytes_sum{${selector}}[${rate}]))
+      - id: rows-returned
+        title: Rows returned per second
+        unit: ops
+        queries:
+          prometheus: >-
+            sum(rate(duckdb_query_result_rows_sum{${selector}}[${rate}]))
+  provider-ducklake: *ducklake
+
   # k8ssandra-operator telemetry, modern metrics endpoint (management API, port 9000).
   provider-cassandra:
     panels:
