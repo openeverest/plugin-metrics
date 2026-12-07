@@ -28,6 +28,8 @@ plugin:
       # memory, which every provider gets.
       providers:
         - milvus
+        - ducklake
+        - provider-ducklake
         - valkey
         - mariadb
         - mssql
