@@ -49,6 +49,17 @@ func (c Client) QueryRange(ctx context.Context, promQL string, window source.Win
 	return decodeMatrix(matrix, c.DisplayValue)
 }
 
+// HasSeries reports whether an instant query returns any series now.
+func (c Client) HasSeries(ctx context.Context, promQL string) (bool, error) {
+	var vector struct {
+		Result []json.RawMessage `json:"result"`
+	}
+	if err := c.GetJSON(ctx, "/api/v1/query", url.Values{"query": {promQL}}, &vector); err != nil {
+		return false, err
+	}
+	return len(vector.Result) > 0, nil
+}
+
 // GetJSON calls an API endpoint and decodes its data field.
 func (c Client) GetJSON(ctx context.Context, path string, params url.Values, data any) error {
 	query := url.Values{}

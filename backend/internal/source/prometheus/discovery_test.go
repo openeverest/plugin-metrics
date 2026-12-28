@@ -2,11 +2,14 @@ package prometheus
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 
 	"github.com/openeverest/plugin-metrics/backend/internal/source"
 )
@@ -61,7 +64,8 @@ func TestJobsFromOperatorMonitors(t *testing.T) {
 
 	jobs, err := New("http://prometheus", kube).jobs(context.Background(), target)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"db/vectors", "db/vectors-metrics", "search", "vectors-exporter"}, jobs)
+	assert.Equal(t, []string{"db/vectors", "db/vectors-metrics", "search", "vectors-exporter"}, jobs.direct)
+	assert.Empty(t, jobs.otel)
 }
 
 func TestServiceMonitorsAloneEnableMonitoring(t *testing.T) {
@@ -99,4 +103,61 @@ func TestVMServiceScrapesAloneEnableMonitoring(t *testing.T) {
 	status, err := New("http://prometheus", kube).Status(context.Background(), target)
 	require.NoError(t, err)
 	assert.Equal(t, source.Status{Enabled: true, Scope: scope{jobs: []string{"vectors-exporter"}}}, status)
+}
+
+func monitoringClass(name, controller string) *unstructured.Unstructured {
+	class := object("monitoring.openeverest.io/v1alpha1", "MonitoringClass", name, nil, map[string]any{"controllerName": controller})
+	class.SetNamespace("")
+	return class
+}
+
+func extensionPodMonitor(name, class string) *unstructured.Unstructured {
+	return podMonitor(name, map[string]string{"core.openeverest.io/instance": "vectors", "monitoring.openeverest.io/class": class})
+}
+
+// monitoring-otel's PodMonitors are for its own collector: Prometheus has
+// their series only when it selects every PodMonitor.
+func TestStatusOfOTelMonitors(t *testing.T) {
+	const scraped, notScraped = `[{"metric":{},"value":[0,"1"]}]`, `[]`
+	classes := []runtime.Object{
+		monitoringClass("prometheus", "openeverest.io/monitoring-prometheus"),
+		monitoringClass("otlp", "openeverest.io/monitoring-otel"),
+	}
+	otel := extensionPodMonitor("vectors-otel", "otlp")
+
+	tests := map[string]struct {
+		monitors []runtime.Object
+		up       string
+		want     source.Status
+	}{
+		"only OTel, not scraped": {
+			monitors: []runtime.Object{otel}, up: notScraped,
+			want: source.Status{Reason: source.ReasonExportedOTLP},
+		},
+		"only OTel, scraped by Prometheus too": {
+			monitors: []runtime.Object{otel}, up: scraped,
+			want: source.Status{Enabled: true, Scope: scope{jobs: []string{"db/vectors-otel"}}},
+		},
+		"next to Prometheus, counts each series once": {
+			monitors: []runtime.Object{otel, extensionPodMonitor("vectors-prometheus", "prometheus")}, up: scraped,
+			want: source.Status{Enabled: true, Scope: scope{jobs: []string{"db/vectors-prometheus"}}},
+		},
+		"class deleted": {
+			monitors: []runtime.Object{extensionPodMonitor("vectors-gone", "gone")}, up: notScraped,
+			want: source.Status{Enabled: true, Scope: scope{jobs: []string{"db/vectors-gone"}}},
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			prom := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assert.Equal(t, `up{namespace="db",job=~"db/vectors-otel"}`, r.URL.Query().Get("query"))
+				_, _ = w.Write([]byte(`{"status":"success","data":{"resultType":"vector","result":` + tt.up + `}}`))
+			}))
+			defer prom.Close()
+
+			status, err := New(prom.URL, fakeKube(append(tt.monitors, classes...)...)).Status(context.Background(), target)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, status)
+		})
+	}
 }

@@ -8,8 +8,10 @@ import (
 	"github.com/openeverest/plugin-metrics/backend/internal/source/promapi"
 )
 
-// componentLabel is the pod target label providers set so series split by component.
-const componentLabel = "core_openeverest_io_component"
+// componentLabels split series by component: monitoring extensions stamp the
+// first on every series, monitors a provider creates itself copy the second
+// from the pod. A series without one of them is named after the other.
+const componentLabels = "openeverest_component, core_openeverest_io_component"
 
 var _ source.Explorer = (*Source)(nil)
 
@@ -34,7 +36,7 @@ func (s *Source) ListMetrics(ctx context.Context, target source.Target) ([]sourc
 
 // ExploreMetric implements source.Explorer.
 func (s *Source) ExploreMetric(ctx context.Context, target source.Target, metric source.Metric, window source.Window) (source.Exploration, error) {
-	query, unit, err := promapi.ExploreQuery(metric, componentLabel)
+	query, unit, err := promapi.ExploreQuery(metric, componentLabels)
 	if err != nil {
 		return source.Exploration{}, err
 	}
