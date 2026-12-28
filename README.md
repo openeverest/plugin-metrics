@@ -57,6 +57,18 @@ label set:
   the operator's API, e.g. MariaDB `spec.inheritMetadata` or k8ssandra
   `telemetry.prometheus.commonLabels`.
 
+[monitoring-prometheus](https://github.com/openeverest/monitoring-prometheus)
+and [monitoring-victoriametrics](https://github.com/openeverest/monitoring-victoriametrics)
+put the second label on the PodMonitors and VMPodScrapes they create. For
+VictoriaMetrics, set `prometheus.url` to the URL that serves its Prometheus
+API, e.g. `http://vmsingle-<name>.<namespace>.svc:8428`.
+
+[monitoring-otel](https://github.com/openeverest/monitoring-otel) creates
+PodMonitors too, but for its own collector, which sends the metrics to an
+OTLP receiver the plugin can't query. An instance that sends its metrics only
+there gets no engine charts, and the tab says so. If the Prometheus at
+`prometheus.url` scrapes those PodMonitors as well, the charts work.
+
 A PodMonitor's scrape job is `<namespace>/<name>`. A ServiceMonitor's jobs are
 the Services it selects (or their `jobLabel` value), so the plugin also lists
 Services.

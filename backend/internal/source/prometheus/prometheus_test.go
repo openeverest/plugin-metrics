@@ -42,6 +42,7 @@ func fakeKube(objects ...runtime.Object) *dynamicfake.FakeDynamicClient {
 			serviceGVR:         "ServiceList",
 			vmPodScrapeGVR:     "VMPodScrapeList",
 			vmServiceScrapeGVR: "VMServiceScrapeList",
+			monitoringClassGVR: "MonitoringClassList",
 		}, objects...)
 }
 

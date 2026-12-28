@@ -19,6 +19,8 @@ export const Messages = {
     notEnabled: (type: string) =>
       `${sourceName(type)} monitoring is not enabled for this instance. Enable it in the instance's Monitoring settings.`,
     unavailable: (type: string) => `${sourceName(type)} is not available in this cluster.`,
+    exportedOTLP: () =>
+      'This instance sends its metrics over OpenTelemetry (OTLP). View them in the system that receives them.',
   } satisfies Record<SourceReason, (type: string) => string>,
   noDashboard: 'There is no metrics dashboard for this database engine yet.',
 };

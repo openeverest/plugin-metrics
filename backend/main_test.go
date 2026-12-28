@@ -203,6 +203,18 @@ func TestDashboardExplainsWhyTheExpectedSourceIsOff(t *testing.T) {
 	assert.Empty(t, got.Panels)
 }
 
+func TestDashboardSaysWhenMetricsAreExportedElsewhere(t *testing.T) {
+	srv := newTestServer(t,
+		&fakeSource{typ: "prometheus", status: source.Status{Reason: source.ReasonExportedOTLP}},
+		&fakeSource{typ: "pmm", status: source.Status{Reason: source.ReasonNotEnabled}},
+	)
+
+	// The provider's dashboard uses PMM, so PMM is asked first.
+	var got dashboardResponse
+	require.Equal(t, http.StatusOK, get(t, srv.URL+"/api/dashboard"+pmmInstanceQuery, "allowed", &got))
+	assert.Equal(t, sourceInfo{Type: "prometheus", Status: source.Status{Reason: source.ReasonExportedOTLP}}, got.Source)
+}
+
 func TestPanelRunsTheSourceQuery(t *testing.T) {
 	prom := &fakeSource{typ: "prometheus", status: source.Status{Enabled: true, Scope: "jobs"}}
 	srv := newTestServer(t, prom)
