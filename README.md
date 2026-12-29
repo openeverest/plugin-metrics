@@ -149,13 +149,13 @@ Built-in dashboards:
 | `mariadb` | Queries/s, slow queries/s, connections, running threads, InnoDB buffer pool hit ratio, network traffic |
 | `mssql` | Batch requests/s, transactions/s, user connections, buffer cache hit ratio, server memory, database size |
 | `neo4j` (Enterprise) | Committed and rolled back transactions/s, active read/write transactions, query latency p99 by database, Bolt connections, Bolt messages received/s, page cache hit ratio, JVM heap used, store size by database |
-| `provider-cassandra` | Client requests/s, latency p99 and timeouts/s by request type, native clients, live disk space, pending compactions |
-| `provider-cloudnative-pg` | Transactions/s, rows written/s, connections, cache hit ratio, replication lag, database size |
-| `provider-kserve` | Requests/s by finish reason, request latency p99, input/output tokens/s, time to first token p99, inter-token latency p99, requests running and waiting, KV cache used, prefix cache hit ratio (predictors: requests/s and latency p99 only) |
-| `provider-seaweedfs` | S3 requests/s, latency p99 by method, error responses/s by code, S3 traffic, bucket size and objects, volume server disk used, volume slots used |
+| `cassandra` (or `provider-cassandra`) | Client requests/s, latency p99 and timeouts/s by request type, native clients, live disk space, pending compactions |
+| `cloudnative-pg` (or `provider-cloudnative-pg`) | Transactions/s, rows written/s, connections, cache hit ratio, replication lag, database size |
+| `kserve` (or `provider-kserve`) | Requests/s by finish reason, request latency p99, input/output tokens/s, time to first token p99, inter-token latency p99, requests running and waiting, KV cache used, prefix cache hit ratio (predictors: requests/s and latency p99 only) |
+| `seaweedfs` (or `provider-seaweedfs`) | S3 requests/s, latency p99 by method, error responses/s by code, S3 traffic, bucket size and objects, volume server disk used, volume slots used |
 | `tidb` | Queries/s by type, query latency p99, failed queries/s, connections, transactions/s, TiKV storage used |
 | `percona-server-mongodb` (PMM or Prometheus) | Operations/s, average latency by operation type, connections, WiredTiger cache used, operations queued on locks, replication lag by replica set |
-| `provider-percona-postgresql` (PMM or Prometheus) | Transactions/s, rows written/s, connections, cache hit ratio, replication lag, database size |
+| `percona-postgresql` (or `provider-percona-postgresql`) (PMM or Prometheus) | Transactions/s, rows written/s, connections, cache hit ratio, replication lag, database size |
 | `percona-xtradb-cluster` (PMM or Prometheus) | Queries/s, connections, Galera flow control paused, Galera receive queue, InnoDB buffer pool hit ratio, network traffic |
 
 Each dashboard expects the provider's usual exporter (Milvus built-in,

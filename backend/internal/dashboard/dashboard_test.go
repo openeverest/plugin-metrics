@@ -14,8 +14,10 @@ func TestBuiltInScopesEveryQuery(t *testing.T) {
 
 	for _, provider := range []string{
 		"altinity-clickhouse", "ducklake", "provider-ducklake",
-		"provider-cassandra", "provider-cloudnative-pg", "provider-kserve", "mariadb", "milvus", "mssql", "neo4j", "provider-seaweedfs", "tidb", "valkey",
-		"percona-server-mongodb", "provider-percona-postgresql", "percona-xtradb-cluster",
+		"cassandra", "cloudnative-pg", "kserve", "mariadb", "milvus", "mssql", "neo4j", "seaweedfs", "tidb", "valkey",
+		"percona-server-mongodb", "percona-postgresql", "percona-xtradb-cluster",
+		// Old Provider names, until GA (openeverest/openeverest#4189).
+		"provider-cassandra", "provider-cloudnative-pg", "provider-kserve", "provider-percona-postgresql", "provider-seaweedfs",
 	} {
 		d, ok := catalog.ForProvider(provider)
 		require.True(t, ok, "no built-in dashboard for %s", provider)

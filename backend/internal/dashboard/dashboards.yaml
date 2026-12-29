@@ -102,7 +102,7 @@ dashboards:
             max by (pod) (ClickHouseAsyncMetrics_ReplicasMaxAbsoluteDelay{${selector},openeverest_component!="keeper"}) * 1000
 
   # k8ssandra-operator telemetry, modern metrics endpoint (management API, port 9000).
-  provider-cassandra:
+  cassandra: &cassandra
     panels:
       - id: requests
         title: Client requests per second
@@ -141,7 +141,7 @@ dashboards:
             sum by (pod) (org_apache_cassandra_metrics_table_pending_compactions{${selector}})
 
   # CloudNativePG instance manager exporter (port 9187), default monitoring queries.
-  provider-cloudnative-pg:
+  cloudnative-pg: &cloudnative-pg
     panels:
       - id: transactions
         title: Transactions per second
@@ -184,7 +184,7 @@ dashboards:
   # predictor Instances on the KServe Python model server (sklearn, xgboost,
   # lightgbm, ...) export only request_*_seconds histograms, so the requests and
   # latency panels fall back to them with "or"; the other panels are LLM-only.
-  provider-kserve:
+  kserve: &kserve
     panels:
       - id: requests
         title: Requests per second
@@ -519,7 +519,7 @@ dashboards:
 
   # postgres_exporter: the PMM client's, or the one the operator runs next to
   # every PostgreSQL pod when the instance sends metrics to Prometheus.
-  provider-percona-postgresql:
+  percona-postgresql: &percona-postgresql
     panels:
       - id: transactions
         title: Transactions per second
@@ -575,7 +575,7 @@ dashboards:
 
   # Built-in metrics of every SeaweedFS component (port 9327), scraped by the
   # provider's PodMonitor/VMPodScrape. S3 request types are HTTP methods.
-  provider-seaweedfs:
+  seaweedfs: &seaweedfs
     panels:
       - id: s3-requests
         title: S3 requests per second
@@ -708,3 +708,11 @@ dashboards:
         queries:
           prometheus: >-
             sum by (shard) (label_replace(rate(redis_net_input_bytes_total{${selector}}[${rate}]) + rate(redis_net_output_bytes_total{${selector}}[${rate}]), "shard", "shard $1", "pod", ".+-([0-9]+)-[0-9]+-[0-9]+"))
+
+  # The names these providers registered before they dropped the "provider-"
+  # prefix (openeverest/openeverest#4189). They can be dropped after GA.
+  provider-cassandra: *cassandra
+  provider-cloudnative-pg: *cloudnative-pg
+  provider-kserve: *kserve
+  provider-percona-postgresql: *percona-postgresql
+  provider-seaweedfs: *seaweedfs
