@@ -1,4 +1,5 @@
 IMG ?= ghcr.io/openeverest/plugin-metrics:dev
+CHART_DIR ?= charts/plugin-metrics
 
 .PHONY: help
 help: ## Display this help.
@@ -18,6 +19,30 @@ docker-build: build-frontend ## Build the plugin image (IMG) for linux/amd64.
 test: ## Run backend and frontend tests.
 	cd backend && go test ./...
 	npm test
+
+##@ OpenEverest contract
+
+# classgen writes the stamp of the core version in tools/go.mod. It has its own
+# module because core needs newer Go and Kubernetes modules than the backend.
+CLASSGEN = cd tools && go tool classgen
+GENERATED_FILES = $(CHART_DIR)/Chart.yaml $(CHART_DIR)/templates/_openeverest_contract.tpl
+
+.PHONY: generate
+generate: ## Stamp the chart with the OpenEverest contract version of the core in tools/go.mod.
+	$(CLASSGEN) stamp --chart-dir ../$(CHART_DIR)
+
+.PHONY: verify
+verify: generate ## Fail when the stamp is stale or missing from the chart's Plugin.
+	@if [ -n "$$(git status --porcelain -- $(GENERATED_FILES))" ]; then \
+		echo "The stamp is out of date: run 'make generate' and commit the result."; \
+		git --no-pager diff -- $(GENERATED_FILES); \
+		exit 1; \
+	fi
+	$(CLASSGEN) verify --chart-dir ../$(CHART_DIR)
+
+.PHONY: verify-release
+verify-release: ## Fail unless the chart is stamped with a released OpenEverest version.
+	$(CLASSGEN) verify --chart-dir ../$(CHART_DIR) --release
 
 ##@ Cluster
 

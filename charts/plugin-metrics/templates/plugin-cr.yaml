@@ -3,6 +3,8 @@ kind: Plugin
 metadata:
   # Cluster-scoped singleton keyed by the plugin id; must not follow the release name.
   name: {{ .Chart.Name }}
+  annotations:
+    {{- include "openeverest.contract.annotations" . | nindent 4 }}
 spec:
   displayName: {{ .Values.plugin.displayName | quote }}
   description: {{ .Values.plugin.description | quote }}
