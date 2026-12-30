@@ -256,9 +256,10 @@ user sees only the instances they may read. The Plugin declares
 | `prometheus.url` | `http://kube-prometheus-stack-prometheus.monitoring.svc:9090` | In-cluster Prometheus HTTP API |
 | `dashboards.overrides` | `{}` | Dashboards added or replaced by provider (see [Custom dashboards](#custom-dashboards)) |
 | `dashboards.existingConfigMap` | `""` | Your own ConfigMap with `dashboards.yaml`; wins over `overrides` |
-| `plugin.extensionPoints[0].providers` | `[milvus]` | Providers that get the Metrics tab |
+| `plugin.extensionPoints[0].providers` | see [values.yaml](charts/plugin-metrics/values.yaml) | Providers that get the Metrics tab |
 | `openeverest.url` | `""`: `http://openeverest-server.<namespace>.svc:8080` | OpenEverest API the backend authorizes against (`OPENEVEREST_URL`) |
 | `openeverest.namespace` | `""`: the release's namespace | Namespace OpenEverest runs in (`OPENEVEREST_NAMESPACE`) |
+| `compatibility.acknowledge.coreVersion` | `""` | OpenEverest release to run this build on although it does not support it |
 
 ## API
 
@@ -286,7 +287,7 @@ make docker-build IMG=<registry>/plugin-metrics:dev
 ### Local environment (Tilt)
 
 ```bash
-cp dev/.env.example dev/.env   # set OPENEVEREST_VERSION while v2 is in pre-release
+cp dev/.env.example dev/.env   # OPENEVEREST_VERSION defaults to 2.0.0-rc.1
 make dev-up                    # k3d cluster + tilt up
 ```
 
@@ -305,6 +306,19 @@ Push a `vX.Y.Z` (or `vX.Y.Z-<suffix>`) tag. The release workflow builds the
 bundle and a multi-arch image, pushes the image and the Helm chart to GHCR
 (`oci://ghcr.io/openeverest/charts/plugin-metrics`) and creates a GitHub
 release with notes.
+
+The chart carries the OpenEverest version the plugin was built for, in the
+annotation `openeverest.io/contract-version` of `Chart.yaml` and of the Plugin.
+Plugin Hub reads it to tell which OpenEverest a release works with. To move to
+another OpenEverest version, do not edit it by hand:
+
+```bash
+(cd tools && go get github.com/openeverest/openeverest/provider-sdk/v2@v<version> && go mod tidy)
+make generate
+```
+
+CI runs `make verify`, and the release fails unless the stamp is a released
+OpenEverest version.
 
 The frontend is an ES module loaded by the Everest UI and shares the host's
 React (see [vite.config.ts](vite.config.ts)). The backend embeds it and serves

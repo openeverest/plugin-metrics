@@ -158,6 +158,14 @@ jobs:
           sed -i "s/^  tag:.*/  tag: \"${VERSION}\"/" "$CHART_DIR/values.yaml"
           cat "$CHART_DIR/Chart.yaml"
 
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: tools/go.mod
+          cache-dependency-path: tools/go.sum
+
+      - name: Verify the OpenEverest contract stamp
+        run: make verify-release
+
       - name: Package Helm chart
         run: |
           mkdir -p release-artifacts

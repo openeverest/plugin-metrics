@@ -4,3 +4,5 @@ description: OpenEverest plugin that charts database instance metrics from Prome
 type: application
 version: 0.1.0
 appVersion: "0.1.0"
+annotations:
+  openeverest.io/contract-version: "2.0.0-rc.1"
