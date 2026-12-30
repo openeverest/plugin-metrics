@@ -48,6 +48,25 @@ func instanceSelectors(instance string) []string {
 	}
 }
 
+const (
+	// classLabel names the MonitoringClass whose extension created a monitor.
+	classLabel = "monitoring.openeverest.io/class"
+	// otelControllerName is the spec.controllerName of monitoring-otel's
+	// MonitoringClass. Its monitors are meant for its own collector.
+	otelControllerName = "openeverest.io/monitoring-otel"
+)
+
+var monitoringClassGVR = schema.GroupVersionResource{Group: "monitoring.openeverest.io", Version: "v1", Resource: "monitoringclasses"}
+
+// scrapeJobs are the scrape jobs of an instance's monitors.
+type scrapeJobs struct {
+	// direct jobs are scraped by Prometheus or VictoriaMetrics.
+	direct []string
+	// otel jobs are scraped by monitoring-otel's collector, and by Prometheus
+	// only if it selects every monitor in the namespace.
+	otel []string
+}
+
 type monitorSpec struct {
 	JobLabel string               `json:"jobLabel"`
 	Selector metav1.LabelSelector `json:"selector"`
@@ -57,37 +76,40 @@ type monitorSpec struct {
 // ServiceMonitors/VMServiceScrapes, named the way the Prometheus Operator
 // names them (VictoriaMetrics operator's converted/mirrored CRDs share the
 // same naming).
-func (s *Source) jobs(ctx context.Context, target source.Target) ([]string, error) {
+func (s *Source) jobs(ctx context.Context, target source.Target) (scrapeJobs, error) {
 	notFound := 0
-	jobs := map[string]bool{}
+	direct, otel := map[string]bool{}, map[string]bool{}
+	otelClasses := map[string]bool{}
 
-	for _, gvr := range podMonitorKinds {
+	for _, gvr := range slices.Concat(podMonitorKinds, serviceMonitorKinds) {
 		monitors, err := s.monitors(ctx, gvr, target)
 		if apierrors.IsNotFound(err) {
 			notFound++
 			continue
 		}
 		if err != nil {
-			return nil, err
+			return scrapeJobs{}, err
 		}
 		for _, monitor := range monitors {
 			// A PodMonitor's job is <namespace>/<name>; providers do not set spec.jobLabel.
-			jobs[monitor.GetNamespace()+"/"+monitor.GetName()] = true
-		}
-	}
-	for _, gvr := range serviceMonitorKinds {
-		monitors, err := s.monitors(ctx, gvr, target)
-		if apierrors.IsNotFound(err) {
-			notFound++
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		for _, monitor := range monitors {
-			names, err := s.serviceMonitorJobs(ctx, monitor)
-			if err != nil {
-				return nil, err
+			names := []string{monitor.GetNamespace() + "/" + monitor.GetName()}
+			if slices.Contains(serviceMonitorKinds, gvr) {
+				if names, err = s.serviceMonitorJobs(ctx, monitor); err != nil {
+					return scrapeJobs{}, err
+				}
+			}
+			jobs := direct
+			if class := monitor.GetLabels()[classLabel]; class != "" {
+				isOTel, known := otelClasses[class]
+				if !known {
+					if isOTel, err = s.isOTelClass(ctx, class); err != nil {
+						return scrapeJobs{}, err
+					}
+					otelClasses[class] = isOTel
+				}
+				if isOTel {
+					jobs = otel
+				}
 			}
 			for _, name := range names {
 				jobs[name] = true
@@ -96,9 +118,23 @@ func (s *Source) jobs(ctx context.Context, target source.Target) ([]string, erro
 	}
 
 	if notFound == len(podMonitorKinds)+len(serviceMonitorKinds) {
-		return nil, errOperatorMissing
+		return scrapeJobs{}, errOperatorMissing
 	}
-	return slices.Sorted(maps.Keys(jobs)), nil
+	return scrapeJobs{direct: slices.Sorted(maps.Keys(direct)), otel: slices.Sorted(maps.Keys(otel))}, nil
+}
+
+// isOTelClass reports whether monitoring-otel fulfils a MonitoringClass,
+// whatever the class is named.
+func (s *Source) isOTelClass(ctx context.Context, name string) (bool, error) {
+	class, err := s.kube.Resource(monitoringClassGVR).Get(ctx, name, metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("get MonitoringClass %q: %w", name, err)
+	}
+	controller, _, _ := unstructured.NestedString(class.Object, "spec", "controllerName")
+	return controller == otelControllerName, nil
 }
 
 // monitors lists the instance's monitors of one kind, once each even when

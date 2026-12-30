@@ -28,6 +28,7 @@ plugin:
       # memory, which every provider gets.
       providers:
         - milvus
+        - altinity-clickhouse
         - ducklake
         - provider-ducklake
         - valkey
@@ -62,7 +63,7 @@ dashboards:
   #       unit: ops
   #       queries:
   #         prometheus: >-
-  #           sum by (valkey_io_shard_index) (rate(redis_commands_processed_total{${selector}}[${rate}]))
+  #           sum by (pod) (rate(redis_commands_processed_total{${selector}}[${rate}]))
 
   # A ConfigMap with key dashboards.yaml managed outside this chart (e.g. GitOps).
   # Takes precedence over overrides; the plugin uses the built-ins until it exists.

@@ -151,11 +151,13 @@ func (s *server) candidateSources(provider string) []source.Source {
 	return append(used, unused...)
 }
 
-// activeSource returns the first candidate source monitoring the target, or
-// the first candidate's status so the UI can say why there is nothing to show.
+// activeSource returns the first candidate source monitoring the target. When
+// none does, it returns the status that says best why there is nothing to show:
+// that the metrics go elsewhere, or else the first candidate's.
 func (s *server) activeSource(ctx context.Context, target source.Target, provider string) (source.Source, source.Status, error) {
 	candidates := s.candidateSources(provider)
-	var first source.Status
+	var unmonitored source.Source
+	var why source.Status
 	for i, src := range candidates {
 		status, err := src.Status(ctx, target)
 		if err != nil {
@@ -165,11 +167,11 @@ func (s *server) activeSource(ctx context.Context, target source.Target, provide
 		if status.Enabled {
 			return src, status, nil
 		}
-		if i == 0 {
-			first = status
+		if i == 0 || (status.Reason == source.ReasonExportedOTLP && why.Reason != source.ReasonExportedOTLP) {
+			unmonitored, why = src, status
 		}
 	}
-	return candidates[0], first, nil
+	return unmonitored, why, nil
 }
 
 // GET /api/dashboard?k8sCluster=&namespace=&instance=

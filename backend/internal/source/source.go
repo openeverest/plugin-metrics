@@ -13,6 +13,9 @@ import (
 const (
 	ReasonNotEnabled  = "notEnabled"
 	ReasonUnavailable = "unavailable"
+	// ReasonExportedOTLP: the instance's metrics go to an OTLP receiver, which
+	// the plugin can't query.
+	ReasonExportedOTLP = "exportedOTLP"
 )
 
 // Target is the instance whose metrics are read. Callers authorize the user

@@ -13,7 +13,7 @@ func TestBuiltInScopesEveryQuery(t *testing.T) {
 	require.NoError(t, err)
 
 	for _, provider := range []string{
-		"ducklake", "provider-ducklake",
+		"altinity-clickhouse", "ducklake", "provider-ducklake",
 		"provider-cassandra", "provider-cloudnative-pg", "provider-kserve", "mariadb", "milvus", "mssql", "neo4j", "provider-seaweedfs", "tidb", "valkey",
 		"percona-server-mongodb", "provider-percona-postgresql", "percona-xtradb-cluster",
 	} {
