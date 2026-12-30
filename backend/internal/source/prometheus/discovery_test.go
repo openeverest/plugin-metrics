@@ -106,7 +106,7 @@ func TestVMServiceScrapesAloneEnableMonitoring(t *testing.T) {
 }
 
 func monitoringClass(name, controller string) *unstructured.Unstructured {
-	class := object("monitoring.openeverest.io/v1alpha1", "MonitoringClass", name, nil, map[string]any{"controllerName": controller})
+	class := object("monitoring.openeverest.io/v1", "MonitoringClass", name, nil, map[string]any{"controllerName": controller})
 	class.SetNamespace("")
 	return class
 }

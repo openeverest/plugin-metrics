@@ -20,26 +20,10 @@ import (
 	"github.com/openeverest/plugin-metrics/backend/internal/source"
 )
 
-var target = source.Target{Namespace: "db", Instance: "orders", MonitoringConfig: "pmm-prod"}
+// target sends its metrics to the PMM destination "pmm" (see pmmServer).
+var target = source.Target{Namespace: "db", Instance: "orders", MonitoringDestinations: []string{"pmm"}}
 
 const scopeFilter = `{namespace="db",core_openeverest_io_instance="orders"}`
-
-func monitoringConfig(name string, spec map[string]any) *unstructured.Unstructured {
-	mc := &unstructured.Unstructured{Object: map[string]any{"spec": spec}}
-	mc.SetAPIVersion("monitoring.openeverest.io/v1alpha1")
-	mc.SetKind("MonitoringConfig")
-	mc.SetNamespace("db")
-	mc.SetName(name)
-	return mc
-}
-
-func pmmConfig(pmmURL string, extra map[string]any) *unstructured.Unstructured {
-	pmm := map[string]any{"url": pmmURL, "credentialsSecretRef": map[string]any{"name": "pmm-creds"}}
-	for key, value := range extra {
-		pmm[key] = value
-	}
-	return monitoringConfig("pmm-prod", map[string]any{"type": "pmm", "pmm": pmm})
-}
 
 func secret(name string, data map[string]string) *unstructured.Unstructured {
 	encoded := map[string]any{}
@@ -54,12 +38,9 @@ func secret(name string, data map[string]string) *unstructured.Unstructured {
 	return s
 }
 
-var credentials = secret("pmm-creds", map[string]string{"apiKey": "glsa_token"})
-
 func fakeKube(objects ...runtime.Object) *dynamicfake.FakeDynamicClient {
 	return dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(),
 		map[schema.GroupVersionResource]string{
-			monitoringConfigGVR:      "MonitoringConfigList",
 			monitoringDestinationGVR: "MonitoringDestinationList",
 			monitoringClassGVR:       "MonitoringClassList",
 			secretGVR:                "SecretList",
@@ -75,7 +56,7 @@ var (
 
 func monitoringClass(name string, spec map[string]any) *unstructured.Unstructured {
 	c := &unstructured.Unstructured{Object: map[string]any{"spec": spec}}
-	c.SetAPIVersion("monitoring.openeverest.io/v1alpha1")
+	c.SetAPIVersion("monitoring.openeverest.io/v1")
 	c.SetKind("MonitoringClass")
 	c.SetName(name)
 	return c
@@ -90,7 +71,7 @@ func destination(name, class string, extra map[string]any) *unstructured.Unstruc
 		spec[key] = value
 	}
 	d := &unstructured.Unstructured{Object: map[string]any{"spec": spec}}
-	d.SetAPIVersion("monitoring.openeverest.io/v1alpha1")
+	d.SetAPIVersion("monitoring.openeverest.io/v1")
 	d.SetKind("MonitoringDestination")
 	d.SetNamespace("db")
 	d.SetName(name)
@@ -105,6 +86,11 @@ func pmmDestination(pmmURL string, extra map[string]any) *unstructured.Unstructu
 	return destination("pmm", "percona-pmm", spec)
 }
 
+// pmmServer is a PMM destination at pmmURL with its class and token Secret.
+func pmmServer(pmmURL string) *dynamicfake.FakeDynamicClient {
+	return fakeKube(pmmDestination(pmmURL, nil), pmmClass, tokenSecret)
+}
+
 var destinationTarget = source.Target{Namespace: "db", Instance: "orders", MonitoringDestinations: []string{"prometheus", "pmm"}}
 
 func scopeOf(t *testing.T, status source.Status) scope {
@@ -116,57 +102,18 @@ func scopeOf(t *testing.T, status source.Status) scope {
 }
 
 func TestStatus(t *testing.T) {
-	t.Run("monitored when the instance references a PMM MonitoringConfig", func(t *testing.T) {
-		s := New(fakeKube(pmmConfig("https://pmm.example.com/", nil), credentials))
-		status, err := s.Status(context.Background(), target)
-		require.NoError(t, err)
-
-		api := scopeOf(t, status).api
-		assert.Equal(t, "https://pmm.example.com/prometheus", api.BaseURL)
-		assert.Equal(t, "glsa_token", api.Token)
-		assert.Equal(t, []string{scopeFilter}, api.ExtraFilters)
-		assert.Same(t, s.verifiedHTTP, api.HTTP)
-	})
-
-	t.Run("skips TLS verification only when the MonitoringConfig opts out", func(t *testing.T) {
-		s := New(fakeKube(pmmConfig("https://pmm.example.com", map[string]any{"verifyTLS": false}), credentials))
-		status, err := s.Status(context.Background(), target)
-		require.NoError(t, err)
-		assert.Same(t, s.insecureHTTP, scopeOf(t, status).api.HTTP)
-	})
-
-	t.Run("not enabled without a MonitoringConfig, without reading any", func(t *testing.T) {
+	t.Run("not enabled without a MonitoringDestination, without reading any", func(t *testing.T) {
 		kube := fakeKube()
 		unmonitored := target
-		unmonitored.MonitoringConfig = ""
+		unmonitored.MonitoringDestinations = nil
 		status, err := New(kube).Status(context.Background(), unmonitored)
 		require.NoError(t, err)
 		assert.Equal(t, source.Status{Reason: source.ReasonNotEnabled}, status)
 		assert.Empty(t, kube.Actions())
 	})
 
-	t.Run("not enabled for a MonitoringConfig of another type", func(t *testing.T) {
-		s := New(fakeKube(monitoringConfig("pmm-prod", map[string]any{"type": "other"})))
-		status, err := s.Status(context.Background(), target)
-		require.NoError(t, err)
-		assert.Equal(t, source.Status{Reason: source.ReasonNotEnabled}, status)
-	})
-
-	unavailable := map[string]*dynamicfake.FakeDynamicClient{
-		"MonitoringConfig missing": fakeKube(credentials),
-		"Secret missing":           fakeKube(pmmConfig("https://pmm.example.com", nil)),
-		"Secret without apiKey":    fakeKube(pmmConfig("https://pmm.example.com", nil), secret("pmm-creds", map[string]string{"other": "x"})),
-	}
-	for name, kube := range unavailable {
-		t.Run("unavailable: "+name, func(t *testing.T) {
-			status, err := New(kube).Status(context.Background(), target)
-			require.NoError(t, err)
-			assert.Equal(t, source.Status{Reason: source.ReasonUnavailable}, status)
-		})
-	}
-
 	t.Run("fails on an unusable PMM URL", func(t *testing.T) {
-		_, err := New(fakeKube(pmmConfig("pmm.example.com:443", nil), credentials)).Status(context.Background(), target)
+		_, err := New(pmmServer("pmm.example.com:443")).Status(context.Background(), target)
 		assert.ErrorContains(t, err, "invalid PMM URL")
 	})
 }
@@ -276,7 +223,7 @@ func TestQueryRangeIsScopedToTheInstance(t *testing.T) {
 			{"metric":{"service_name":"db-orders-rs0-0"},"values":[[60,"1"]]}
 		]}}`))
 	})
-	s := New(fakeKube(pmmConfig(pmm.URL, nil), credentials))
+	s := New(pmmServer(pmm.URL))
 
 	series, err := s.QueryRange(context.Background(), target, `sum by (service_name) (rate(x{${selector}}[${rate}]))`, window)
 	require.NoError(t, err)
@@ -284,7 +231,7 @@ func TestQueryRangeIsScopedToTheInstance(t *testing.T) {
 	require.Len(t, pmm.requests, 1)
 	req := pmm.requests[0]
 	assert.Equal(t, "/prometheus/api/v1/query_range", req.URL.Path)
-	assert.Equal(t, "Bearer glsa_token", req.Header.Get("Authorization"))
+	assert.Equal(t, "Bearer glsa_destination", req.Header.Get("Authorization"))
 	assert.Equal(t, `sum by (service_name) (rate(x{namespace="db",core_openeverest_io_instance="orders"}[120s]))`, req.URL.Query().Get("query"))
 	assert.Equal(t, []string{scopeFilter}, req.URL.Query()["extra_filters[]"])
 	assert.Equal(t, "orders-rs0-0", series[0].Name, "series are named after the pod, not the PMM service")
@@ -292,14 +239,14 @@ func TestQueryRangeIsScopedToTheInstance(t *testing.T) {
 
 func TestQueryRangeRejectsUnmonitoredInstances(t *testing.T) {
 	unmonitored := target
-	unmonitored.MonitoringConfig = ""
+	unmonitored.MonitoringDestinations = nil
 	_, err := New(fakeKube()).QueryRange(context.Background(), unmonitored, `x{${selector}}`, window)
 	assert.ErrorIs(t, err, errNotMonitored)
 }
 
 func TestQueriesReuseTheStatusScope(t *testing.T) {
 	pmm := newFakePMM(t, emptyMatrix)
-	kube := fakeKube(pmmConfig(pmm.URL, nil), credentials)
+	kube := pmmServer(pmm.URL)
 	s := New(kube)
 
 	status, err := s.Status(context.Background(), target)
@@ -311,7 +258,7 @@ func TestQueriesReuseTheStatusScope(t *testing.T) {
 	scoped.Scope = status.Scope
 	_, err = s.QueryRange(context.Background(), scoped, `x{${selector}}`, window)
 	require.NoError(t, err)
-	assert.Len(t, kube.Actions(), lookups, "a scoped query must not read the MonitoringConfig again")
+	assert.Len(t, kube.Actions(), lookups, "a scoped query must not read the MonitoringDestination again")
 }
 
 func TestListMetrics(t *testing.T) {
@@ -355,7 +302,7 @@ func TestListMetrics(t *testing.T) {
 					tt.metadata(w)
 				}
 			})
-			metrics, err := New(fakeKube(pmmConfig(pmm.URL, nil), credentials)).ListMetrics(context.Background(), target)
+			metrics, err := New(pmmServer(pmm.URL)).ListMetrics(context.Background(), target)
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, metrics)
 
@@ -368,7 +315,7 @@ func TestListMetrics(t *testing.T) {
 
 func TestExploreMetricSplitsByPod(t *testing.T) {
 	pmm := newFakePMM(t, emptyMatrix)
-	got, err := New(fakeKube(pmmConfig(pmm.URL, nil), credentials)).
+	got, err := New(pmmServer(pmm.URL)).
 		ExploreMetric(context.Background(), target, source.Metric{Name: "mysql_global_status_threads_connected", Type: "gauge"}, window)
 	require.NoError(t, err)
 

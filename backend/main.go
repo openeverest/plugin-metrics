@@ -113,6 +113,10 @@ func queryValidator(sources []source.Source) dashboard.QueryValidator {
 }
 
 func main() {
+	core, err := locateCore(os.Getenv)
+	if err != nil {
+		log.Fatal(err)
+	}
 	cfg, err := kubeConfig()
 	if err != nil {
 		log.Fatalf("kubernetes config: %v", err)
@@ -139,7 +143,7 @@ func main() {
 		log.Fatalf("dashboards: %v", err)
 	}
 	s := &server{
-		everest:    newEverestClient(everestAPIURL()),
+		everest:    newEverestClient(core),
 		dashboards: dashboards,
 		sources:    sources,
 		resources:  resources.New(prometheusURL, kube),
@@ -152,7 +156,7 @@ func main() {
 		IdleTimeout:       120 * time.Second,
 	}
 
-	log.Printf("plugin-metrics backend listening on %s (everest API: %s, prometheus: %s)", srv.Addr, s.everest.baseURL, prometheusURL)
+	log.Printf("plugin-metrics backend listening on %s (OpenEverest API: %s, namespace %s; prometheus: %s)", srv.Addr, core.URL, core.Namespace, prometheusURL)
 	if err := srv.ListenAndServe(); err != nil {
 		log.Fatal(fmt.Errorf("server error: %w", err))
 	}

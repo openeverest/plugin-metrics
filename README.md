@@ -12,16 +12,16 @@ nothing is saved; for deeper digging use Grafana, PMM or similar.
 
 ```mermaid
 flowchart LR
-  UI["Instance page<br/>Metrics tab"] -->|user token| ES[everest-server<br/>plugin proxy]
-  ES --> BE[plugin backend]
-  BE -->|1. read the Instance as the user| API[Everest API]
+  UI["Instance page<br/>Metrics tab"] -->|user session| ES[openeverest-server<br/>plugin proxy]
+  ES -->|delegated user token| BE[plugin backend]
+  BE -->|1. read the Instance as the user| API[OpenEverest API]
   BE -->|2. pick a source that monitors it| SRC{{Sources}}
   SRC -->|3. scoped query| P[(Prometheus)]
   SRC -->|3. scoped query| PMM[(PMM)]
 ```
 
-1. Every request is authorized by reading the Instance from the Everest API
-   **with the caller's token**, so users only see metrics of instances they can read.
+1. Every request is authorized by reading the Instance from the OpenEverest API
+   **with the delegated user token** the plugin proxy forwards, so users only see metrics of instances they can read.
 2. The backend asks each configured **source** whether it monitors the instance
    and uses the first one that does, trying the sources the provider's
    dashboard has queries for first.
@@ -45,7 +45,7 @@ type Source interface {
 | Source | Monitored when | Scoping |
 |---|---|---|
 | `prometheus` | A PodMonitor or ServiceMonitor for the instance exists (see below) | `${selector}` expands to the instance's namespace and scrape jobs |
-| `pmm` | The instance sends metrics to a `MonitoringDestination` of the PMM `MonitoringClass` (`spec.monitoring.destinations`), or references a legacy PMM `MonitoringConfig` | `${selector}` expands to the instance's `namespace` and `core_openeverest_io_instance` labels, also enforced as `extra_filters[]` |
+| `pmm` | The instance sends metrics to a `MonitoringDestination` of the PMM `MonitoringClass` (`spec.monitoring.destinations`) | `${selector}` expands to the instance's `namespace` and `core_openeverest_io_instance` labels, also enforced as `extra_filters[]` |
 
 The Prometheus source finds an instance's monitors in its namespace by either
 label set:
@@ -80,11 +80,7 @@ class is named). It queries that PMM server's Prometheus API
 (`<spec.parameters.url>/prometheus/api/v1`) with the `token` key of the
 destination's `ServiceAccountToken` credentials Secret as a bearer token, and
 verifies the server as `spec.tls` says (`ca` or `insecureSkipVerify`).
-Instances that still reference a legacy `MonitoringConfig`
-(`spec.components.monitoring.parameters.monitoringConfigName`) use its URL,
-its Secret's `apiKey` and `verifyTLS` instead. Providers label every series an
-instance pushes to PMM
-with `namespace` and `core_openeverest_io_instance` (Percona providers do so
+Providers label every series an instance pushes to PMM with `namespace` and `core_openeverest_io_instance` (Percona providers do so
 through `pmm-admin --custom-labels`), which keeps queries to one instance on a
 PMM server that monitors many. Series are named after the database pod
 (PMM's `service_name`, `<namespace>-<pod>`, without the namespace). The labels
@@ -209,7 +205,9 @@ or point `dashboards.existingConfigMap` at a ConfigMap you manage yourself
 
 ## Requirements
 
-- OpenEverest with plugin support (`plugins.extensions.openeverest.io` CRD).
+- OpenEverest 2.0.0-rc.1 or later (`plugins.extensions.openeverest.io` at
+  `v1`, the `OpenEverest-Delegated-Token` header and the `--openeverest-*`
+  design tokens).
 - The [Prometheus Operator](https://prometheus-operator.dev) and a Prometheus
   that selects the instances' PodMonitors/ServiceMonitors (for
   kube-prometheus-stack, label them `release: <release-name>`, e.g. via the
@@ -221,18 +219,37 @@ or point `dashboards.existingConfigMap` at a ConfigMap you manage yourself
   plugin lists pods in every namespace to scope the queries and read limits.
 - For PMM: PMM 3 and a provider that labels the series it pushes to PMM with
   the instance (Percona providers for MongoDB, PostgreSQL and XtraDB Cluster),
-  with the instance sending metrics to a PMM `MonitoringDestination` (or a
-  legacy `MonitoringConfig`). The plugin reuses that destination's token, so
-  its ServiceAccount can read MonitoringDestinations, MonitoringClasses,
-  MonitoringConfigs and Secrets in every namespace.
+  with the instance sending metrics to a PMM `MonitoringDestination`. The
+  plugin reuses that destination's token, so its ServiceAccount can read
+  MonitoringDestinations, MonitoringClasses and Secrets in every namespace.
 
 ## Installation
 
+Install the plugin into the namespace OpenEverest runs in: `openeverest-system`
+on fresh installs, `everest-system` on installs migrated from v1.
+
 ```bash
 helm install plugin-metrics charts/plugin-metrics \
-  --namespace everest-system \
+  --namespace openeverest-system \
   --set prometheus.url=http://kube-prometheus-stack-prometheus.monitoring.svc:9090
 ```
+
+The backend finds OpenEverest as the
+[extension contract](https://github.com/openeverest/openeverest/blob/main/api/contract/ENVIRONMENT.md#extensions-finding-core)
+says: `OPENEVEREST_NAMESPACE` (`openeverest.namespace`), else the plugin's own
+namespace, and `OPENEVEREST_URL` (`openeverest.url`), else
+`http://openeverest-server.<namespace>.svc:8080`. Plugin Hub sets both values
+when it installs the plugin. Installed anywhere else than beside OpenEverest,
+set `openeverest.namespace`, and `openeverest.url` when OpenEverest's Service
+has another name or port, or serves TLS. The backend exits with an error naming
+both when it knows no namespace, and never reads service-link variables (the
+pod sets `enableServiceLinks: false`).
+
+The backend reads the instance through the OpenEverest API with the delegated
+user token core's plugin proxy forwards in `OpenEverest-Delegated-Token`, so a
+user sees only the instances they may read. The Plugin declares
+`read instances` as its only delegated permission
+(`spec.access.delegated.permissions`).
 
 | Value | Default | Description |
 |---|---|---|
@@ -240,11 +257,12 @@ helm install plugin-metrics charts/plugin-metrics \
 | `dashboards.overrides` | `{}` | Dashboards added or replaced by provider (see [Custom dashboards](#custom-dashboards)) |
 | `dashboards.existingConfigMap` | `""` | Your own ConfigMap with `dashboards.yaml`; wins over `overrides` |
 | `plugin.extensionPoints[0].providers` | `[milvus]` | Providers that get the Metrics tab |
-| `everestAPIURL` | discovered | Everest API the backend authorizes against |
+| `openeverest.url` | `""`: `http://openeverest-server.<namespace>.svc:8080` | OpenEverest API the backend authorizes against (`OPENEVEREST_URL`) |
+| `openeverest.namespace` | `""`: the release's namespace | Namespace OpenEverest runs in (`OPENEVEREST_NAMESPACE`) |
 
 ## API
 
-Served under `/v1/clusters/{cluster}/plugins/plugin-metrics` by everest-server.
+Served under `/v1/clusters/{cluster}/plugins/plugin-metrics` by the OpenEverest API server.
 
 | Endpoint | Returns |
 |---|---|
@@ -294,5 +312,5 @@ it at `/main.js`.
 
 ## Roadmap
 
-- More sources: Prometheus endpoints registered through `MonitoringConfig`.
+- More sources: Prometheus endpoints registered through a `MonitoringDestination`.
 - Dashboards for more providers.

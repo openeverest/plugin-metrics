@@ -88,16 +88,15 @@ dashboards:
       - {id: qps, title: QPS, queries: {pmm: pmm-qps}}
 `
 
-// Instances the fake Everest API serves, by name.
+// Instances the fake OpenEverest API serves, by name.
 var testInstances = map[string]string{
 	"vectors": `{"spec":{"providerRef":{"name":"milvus"}}}`,
-	"orders": `{"spec":{"providerRef":{"name":"percona"},
-		"components":{"monitoring":{"parameters":{"monitoringConfigName":"pmm-prod"}}}}}`,
+	"orders":  `{"spec":{"providerRef":{"name":"percona"}}}`,
 	"events": `{"spec":{"providerRef":{"name":"percona"},
 		"monitoring":{"destinations":[{"name":"prom","destinationRef":{"name":"prometheus"}},{"name":"pmm","destinationRef":{"name":"pmm-prod"}}]}}}`,
 }
 
-// newTestServer fakes the Everest API: only "allowed" may read the instances.
+// newTestServer fakes the OpenEverest API: only "allowed" may read the instances.
 func newTestServer(t *testing.T, sources ...source.Source) *httptest.Server {
 	t.Helper()
 	return newTestServerWithResources(t, nil, sources...)
@@ -123,7 +122,7 @@ func newTestServerWithResources(t *testing.T, usage resourceUsage, sources ...so
 	require.NoError(t, err)
 	dashboards, err := dashboard.NewLoader(catalog, "", queryValidator(sources))
 	require.NoError(t, err)
-	srv := httptest.NewServer(newMux(&server{everest: newEverestClient(everest.URL), dashboards: dashboards, sources: sources, resources: usage}))
+	srv := httptest.NewServer(newMux(&server{everest: newEverestClient(coreLocation{URL: everest.URL}), dashboards: dashboards, sources: sources, resources: usage}))
 	t.Cleanup(srv.Close)
 	return srv
 }
@@ -176,8 +175,7 @@ func TestDashboardPrefersTheSourceItsPanelsUse(t *testing.T) {
 	assert.Equal(t, "pmm", got.Source.Type)
 	assert.Equal(t, []panelInfo{{ID: "qps", Title: "QPS"}}, got.Panels)
 	assert.Empty(t, prom.targets, "a source the dashboard has no queries for is only a fallback")
-	assert.Equal(t, []source.Target{{Namespace: "db", Instance: "orders", MonitoringConfig: "pmm-prod"}}, pmm.targets,
-		"sources learn the MonitoringConfig the instance references")
+	assert.Equal(t, []source.Target{{Namespace: "db", Instance: "orders"}}, pmm.targets)
 
 	require.Equal(t, http.StatusOK, get(t, srv.URL+"/api/dashboard"+instanceQuery, "allowed", &got))
 	assert.Equal(t, "prometheus", got.Source.Type, "sources the dashboard uses keep the configured order")

@@ -71,14 +71,22 @@ func badRequest(message string) error {
 	return &statusError{status: http.StatusBadRequest, message: message}
 }
 
-// userToken returns the caller's token. X-Everest-User is the spec'd header;
-// until the host sets it, the proxy forwards the user's Authorization header.
+// delegatedTokenHeader carries, on every request core's plugin proxy
+// forwards for a signed-in user, the delegated user token core mints for that
+// request. The proxy drops any value the caller sent.
+const delegatedTokenHeader = "OpenEverest-Delegated-Token"
+
+// userToken returns the token to call the OpenEverest API with as the caller:
+// the delegated user token core's plugin proxy forwards, or, for a request
+// that did not come through the proxy (such as one through a port-forward
+// during development), its own bearer token. The proxy never forwards the
+// caller's Authorization header.
 func userToken(r *http.Request) (string, error) {
-	if v := r.Header.Get("X-Everest-User"); v != "" {
+	if v := strings.TrimSpace(r.Header.Get(delegatedTokenHeader)); v != "" {
 		return v, nil
 	}
-	if token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok && token != "" {
-		return token, nil
+	if token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok && strings.TrimSpace(token) != "" {
+		return strings.TrimSpace(token), nil
 	}
 	return "", &statusError{status: http.StatusUnauthorized, message: "missing auth token"}
 }
@@ -122,7 +130,6 @@ func (s *server) authorize(r *http.Request) (source.Target, *instance, error) {
 	return source.Target{
 		Namespace:              ref.namespace,
 		Instance:               ref.name,
-		MonitoringConfig:       in.Spec.Components.Monitoring.Parameters.MonitoringConfigName,
 		MonitoringDestinations: in.monitoringDestinations(),
 	}, in, nil
 }

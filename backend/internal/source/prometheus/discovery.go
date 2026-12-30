@@ -56,7 +56,7 @@ const (
 	otelControllerName = "openeverest.io/monitoring-otel"
 )
 
-var monitoringClassGVR = schema.GroupVersionResource{Group: "monitoring.openeverest.io", Version: "v1alpha1", Resource: "monitoringclasses"}
+var monitoringClassGVR = schema.GroupVersionResource{Group: "monitoring.openeverest.io", Version: "v1", Resource: "monitoringclasses"}
 
 // scrapeJobs are the scrape jobs of an instance's monitors.
 type scrapeJobs struct {
