@@ -6,7 +6,7 @@ metadata:
   labels:
     app.kubernetes.io/managed-by: everest
 ---
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: milvus-demo

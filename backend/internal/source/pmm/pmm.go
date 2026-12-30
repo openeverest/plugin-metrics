@@ -1,6 +1,5 @@
 // Package pmm reads instance metrics from the PMM server the instance sends
-// its metrics to: a MonitoringDestination of the PMM MonitoringClass, or the
-// legacy MonitoringConfig. Providers label every series an instance pushes to
+// its metrics to: a MonitoringDestination of the PMM MonitoringClass. Providers label every series an instance pushes to
 // PMM with its namespace and core_openeverest_io_instance, which scope the
 // queries: one PMM server usually monitors many instances and namespaces.
 package pmm
@@ -47,17 +46,14 @@ const (
 	// tokenAuthMode is the PMM MonitoringClass's authentication mode: the
 	// destination's credentials Secret holds a PMM service account token
 	// under tokenKey.
-	tokenAuthMode = "ServiceAccountToken"
-	tokenKey      = "token"
-	// monitoringConfigTokenKey holds the PMM token in a MonitoringConfig's Secret.
-	monitoringConfigTokenKey = "apiKey"
-	requestTimeout           = 15 * time.Second
+	tokenAuthMode  = "ServiceAccountToken"
+	tokenKey       = "token"
+	requestTimeout = 15 * time.Second
 )
 
 var (
-	monitoringConfigGVR      = schema.GroupVersionResource{Group: "monitoring.openeverest.io", Version: "v1alpha1", Resource: "monitoringconfigs"}
-	monitoringDestinationGVR = schema.GroupVersionResource{Group: "monitoring.openeverest.io", Version: "v1alpha1", Resource: "monitoringdestinations"}
-	monitoringClassGVR       = schema.GroupVersionResource{Group: "monitoring.openeverest.io", Version: "v1alpha1", Resource: "monitoringclasses"}
+	monitoringDestinationGVR = schema.GroupVersionResource{Group: "monitoring.openeverest.io", Version: "v1", Resource: "monitoringdestinations"}
+	monitoringClassGVR       = schema.GroupVersionResource{Group: "monitoring.openeverest.io", Version: "v1", Resource: "monitoringclasses"}
 	secretGVR                = schema.GroupVersionResource{Version: "v1", Resource: "secrets"}
 )
 
@@ -65,18 +61,6 @@ var (
 	errNotMonitored = errors.New("PMM monitoring is not enabled for this instance")
 	errUnavailable  = errors.New("PMM is not reachable with the instance's monitoring settings")
 )
-
-// monitoringConfigSpec is the subset of a MonitoringConfig the plugin needs.
-type monitoringConfigSpec struct {
-	Type string `json:"type"`
-	PMM  *struct {
-		URL                  string `json:"url"`
-		VerifyTLS            *bool  `json:"verifyTLS"`
-		CredentialsSecretRef struct {
-			Name string `json:"name"`
-		} `json:"credentialsSecretRef"`
-	} `json:"pmm"`
-}
 
 // destinationSpec is the subset of a MonitoringDestination the plugin needs.
 type destinationSpec struct {
@@ -148,10 +132,10 @@ type scope struct {
 }
 
 // Status implements source.Source: an instance is monitored when it sends
-// metrics to a PMM MonitoringDestination or references a PMM
-// MonitoringConfig. The client for that PMM server becomes the Scope.
+// metrics to a PMM MonitoringDestination. The client for that PMM server
+// becomes the Scope.
 func (s *Source) Status(ctx context.Context, target source.Target) (source.Status, error) {
-	if target.MonitoringConfig == "" && len(target.MonitoringDestinations) == 0 {
+	if len(target.MonitoringDestinations) == 0 {
 		return source.Status{Reason: source.ReasonNotEnabled}, nil
 	}
 	api, err := s.client(ctx, target)
@@ -168,7 +152,7 @@ func (s *Source) Status(ctx context.Context, target source.Target) (source.Statu
 
 // client builds a client for the target's PMM server, scoped to the target.
 func (s *Source) client(ctx context.Context, target source.Target) (promapi.Client, error) {
-	server, err := s.endpoint(ctx, target)
+	server, err := s.destinationEndpoint(ctx, target)
 	if err != nil {
 		return promapi.Client{}, err
 	}
@@ -190,14 +174,6 @@ func (s *Source) client(ctx context.Context, target source.Target) (promapi.Clie
 		ExtraFilters: []string{"{" + scopeSelector(target) + "}"},
 		DisplayValue: displayValue(target.Namespace),
 	}, nil
-}
-
-// endpoint finds the PMM server the target sends its metrics to.
-func (s *Source) endpoint(ctx context.Context, target source.Target) (endpoint, error) {
-	if target.MonitoringConfig != "" {
-		return s.monitoringConfigEndpoint(ctx, target)
-	}
-	return s.destinationEndpoint(ctx, target)
 }
 
 // destinationEndpoint returns the first of the target's MonitoringDestinations
@@ -266,35 +242,6 @@ func (s *Source) pmmDestination(ctx context.Context, namespace, name string, spe
 		server.caBundle = []byte(bundle)
 	}
 	return server, nil
-}
-
-// monitoringConfigEndpoint reads how to reach the PMM server of the target's
-// MonitoringConfig.
-func (s *Source) monitoringConfigEndpoint(ctx context.Context, target source.Target) (endpoint, error) {
-	config, err := s.kube.Resource(monitoringConfigGVR).Namespace(target.Namespace).Get(ctx, target.MonitoringConfig, metav1.GetOptions{})
-	if apierrors.IsNotFound(err) {
-		return endpoint{}, fmt.Errorf("%w: MonitoringConfig %q not found", errUnavailable, target.MonitoringConfig)
-	}
-	if err != nil {
-		return endpoint{}, fmt.Errorf("get MonitoringConfig %q: %w", target.MonitoringConfig, err)
-	}
-	rawSpec, _, _ := unstructured.NestedMap(config.Object, "spec")
-	var spec monitoringConfigSpec
-	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(rawSpec, &spec); err != nil {
-		return endpoint{}, fmt.Errorf("MonitoringConfig %q: %w", target.MonitoringConfig, err)
-	}
-	if spec.Type != Type || spec.PMM == nil {
-		return endpoint{}, errNotMonitored
-	}
-	token, err := s.secretValue(ctx, target.Namespace, spec.PMM.CredentialsSecretRef.Name, monitoringConfigTokenKey)
-	if err != nil {
-		return endpoint{}, err
-	}
-	return endpoint{
-		url:                spec.PMM.URL,
-		token:              token,
-		insecureSkipVerify: spec.PMM.VerifyTLS != nil && !*spec.PMM.VerifyTLS,
-	}, nil
 }
 
 // apiURL returns PMM's Prometheus API base for the PMM server URL.

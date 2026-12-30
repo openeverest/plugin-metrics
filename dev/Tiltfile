@@ -49,15 +49,18 @@ milvus_provider_version = os.getenv('MILVUS_PROVIDER_VERSION', '')
 milvus_provider_image = os.getenv('MILVUS_PROVIDER_IMAGE', '')
 create_demo_instance = str2bool(os.getenv('CREATE_DEMO_INSTANCE', 'true'))
 
-everest_namespace = os.getenv('EVEREST_NAMESPACE', 'everest-system')
-plugin_namespace = os.getenv('PLUGIN_NAMESPACE', 'everest-system')
+openeverest_namespace = os.getenv('OPENEVEREST_NAMESPACE', 'openeverest-system')
+plugin_namespace = os.getenv('PLUGIN_NAMESPACE', 'openeverest-system')
 
 # Installs dependencies only when node_modules is missing so `npm install`
 # doesn't touch package-lock.json on every rebuild (which would loop this resource).
 plugin_build_cmd = os.getenv(
     'PLUGIN_BUILD_CMD',
     '[ -d node_modules ] || npm install; npm run build')
-everest_api_url = os.getenv('EVEREST_API_URL', '')
+# Optional override for the OpenEverest API URL the backend calls (chart value
+# openeverest.url). Empty uses the chart default,
+# http://openeverest-server.<OPENEVEREST_NAMESPACE>.svc:8080.
+openeverest_url = os.getenv('OPENEVEREST_URL', '')
 # `or`, because dev/.env.example sets the variable empty.
 prometheus_url = os.getenv('PROMETHEUS_URL', '') or \
     'http://kube-prometheus-stack-prometheus.{0}.svc:9090'.format(prometheus_namespace)
@@ -111,9 +114,9 @@ if install_openeverest:
         'openeverest',
         'openeverest-repo/openeverest',
         release_name='everest',
-        namespace=everest_namespace,
+        namespace=openeverest_namespace,
         flags=core_flags,
-        port_forwards=[port_forward(8080, 8080, 'Everest UI/API')],
+        port_forwards=[port_forward(8080, 8080, 'OpenEverest UI/API')],
         resource_deps=['openeverest-repo'],
         labels=['openeverest'],
     )
@@ -172,7 +175,7 @@ if install_milvus_provider:
     helm_resource(
         'provider-milvus',
         milvus_provider_chart,
-        namespace=everest_namespace,
+        namespace=openeverest_namespace,
         flags=provider_flags,
         resource_deps=provider_deps,
         labels=['milvus'],
@@ -230,8 +233,12 @@ plugin_flags = [
     '--set', 'image.pullPolicy=IfNotPresent',
     '--set', 'prometheus.url={0}'.format(prometheus_url),
 ]
-if everest_api_url:
-    plugin_flags = plugin_flags + ['--set', 'everestAPIURL={0}'.format(everest_api_url)]
+if openeverest_url:
+    plugin_flags = plugin_flags + ['--set', 'openeverest.url={0}'.format(openeverest_url)]
+# The chart assumes OpenEverest runs in the plugin's namespace; tell it
+# otherwise.
+if openeverest_namespace != plugin_namespace:
+    plugin_flags = plugin_flags + ['--set', 'openeverest.namespace={0}'.format(openeverest_namespace)]
 
 plugin_resource_deps = ['plugin-metrics-frontend']
 if install_openeverest:

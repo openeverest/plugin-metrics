@@ -20,9 +20,6 @@ const (
 type Target struct {
 	Namespace string
 	Instance  string
-	// MonitoringConfig is the MonitoringConfig (in Namespace) the instance's
-	// monitoring component references, or empty when it references none.
-	MonitoringConfig string
 	// MonitoringDestinations are the MonitoringDestinations (in Namespace)
 	// the instance sends monitoring data to, from spec.monitoring.destinations.
 	MonitoringDestinations []string
