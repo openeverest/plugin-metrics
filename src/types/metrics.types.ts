@@ -2,7 +2,7 @@ export type TimeRange = '1h' | '24h';
 
 export type MetricUnit = '' | 'cores' | 'bytes' | 'Bps' | 'ops' | 'ms';
 
-export type SourceReason = 'notEnabled' | 'unavailable';
+export type SourceReason = 'notEnabled' | 'unavailable' | 'exportedOTLP';
 
 export interface MetricsSource {
   type: string;

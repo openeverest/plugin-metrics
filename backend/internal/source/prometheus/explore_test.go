@@ -62,6 +62,6 @@ func TestExploreMetricRunsTheScopedQuery(t *testing.T) {
 	got, err := New(prom.URL, fakeKube(podMonitor("vectors-metrics", instanceLabels))).
 		ExploreMetric(context.Background(), target, source.Metric{Name: "process_open_fds", Type: "gauge"}, window)
 	require.NoError(t, err)
-	assert.Equal(t, `sum by (core_openeverest_io_component) (process_open_fds{namespace="db",job=~"db/vectors-metrics"})`, gotQuery)
+	assert.Equal(t, `sum by (openeverest_component, core_openeverest_io_component) (process_open_fds{namespace="db",job=~"db/vectors-metrics"})`, gotQuery)
 	assert.Equal(t, source.Exploration{Unit: "", Series: []source.Series{}}, got)
 }

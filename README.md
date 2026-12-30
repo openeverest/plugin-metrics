@@ -57,6 +57,18 @@ label set:
   the operator's API, e.g. MariaDB `spec.inheritMetadata` or k8ssandra
   `telemetry.prometheus.commonLabels`.
 
+[monitoring-prometheus](https://github.com/openeverest/monitoring-prometheus)
+and [monitoring-victoriametrics](https://github.com/openeverest/monitoring-victoriametrics)
+put the second label on the PodMonitors and VMPodScrapes they create. For
+VictoriaMetrics, set `prometheus.url` to the URL that serves its Prometheus
+API, e.g. `http://vmsingle-<name>.<namespace>.svc:8428`.
+
+[monitoring-otel](https://github.com/openeverest/monitoring-otel) creates
+PodMonitors too, but for its own collector, which sends the metrics to an
+OTLP receiver the plugin can't query. An instance that sends its metrics only
+there gets no engine charts, and the tab says so. If the Prometheus at
+`prometheus.url` scrapes those PodMonitors as well, the charts work.
+
 A PodMonitor's scrape job is `<namespace>/<name>`. A ServiceMonitor's jobs are
 the Services it selects (or their `jobLabel` value), so the plugin also lists
 Services.
@@ -132,6 +144,7 @@ Built-in dashboards:
 | Provider | Panels |
 |---|---|
 | `milvus` | Requests/s, search/query latency p99, vectors inserted/s, collections |
+| `altinity-clickhouse` | Queries/s, average query latency, failed queries/s, rows inserted/s, connections, memory, most parts in a partition, replication lag |
 | `valkey` | Commands/s, keyspace hit ratio, connected clients, memory, keys and network traffic by shard |
 | `mariadb` | Queries/s, slow queries/s, connections, running threads, InnoDB buffer pool hit ratio, network traffic |
 | `mssql` | Batch requests/s, transactions/s, user connections, buffer cache hit ratio, server memory, database size |
@@ -142,13 +155,13 @@ Built-in dashboards:
 | `provider-seaweedfs` | S3 requests/s, latency p99 by method, error responses/s by code, S3 traffic, bucket size and objects, volume server disk used, volume slots used |
 | `tidb` | Queries/s by type, query latency p99, failed queries/s, connections, transactions/s, TiKV storage used |
 | `percona-server-mongodb` (PMM or Prometheus) | Operations/s, average latency by operation type, connections, WiredTiger cache used, operations queued on locks, replication lag by replica set |
-| `provider-percona-postgresql` (PMM) | Transactions/s, rows written/s, connections, cache hit ratio, replication lag, database size |
+| `provider-percona-postgresql` (PMM or Prometheus) | Transactions/s, rows written/s, connections, cache hit ratio, replication lag, database size |
 | `percona-xtradb-cluster` (PMM or Prometheus) | Queries/s, connections, Galera flow control paused, Galera receive queue, InnoDB buffer pool hit ratio, network traffic |
 
 Each dashboard expects the provider's usual exporter (Milvus built-in,
 redis_exporter, mysqld_exporter, sql_exporter with the mssql-operator
 collectors, k8ssandra's modern metrics endpoint, the CloudNativePG exporter,
-vLLM or the KServe Python model server built-in,
+postgres_exporter, ClickHouse built-in, vLLM or the KServe Python model server built-in,
 SeaweedFS built-in, Neo4j Enterprise built-in, TiDB/TiKV/PD built-in, or the PMM client's exporters) and a monitor or
 PMM destination the plugin can discover (see [Sources](#sources)).
 
@@ -168,13 +181,13 @@ dashboards:
           unit: ops
           queries:
             prometheus: >-
-              sum by (valkey_io_shard_index) (rate(redis_commands_processed_total{${selector}}[${rate}]))
+              sum by (pod) (rate(redis_commands_processed_total{${selector}}[${rate}]))
         - id: memory
-          title: Memory used by shard
+          title: Memory used
           unit: bytes
           queries:
             prometheus: >-
-              sum by (valkey_io_shard_index) (redis_memory_used_bytes{${selector}})
+              sum by (pod) (redis_memory_used_bytes{${selector}})
 plugin:
   extensionPoints:
     - type: clusterDetailTab
@@ -282,4 +295,4 @@ it at `/main.js`.
 ## Roadmap
 
 - More sources: Prometheus endpoints registered through `MonitoringConfig`.
-- ServiceMonitor discovery and dashboards for more providers.
+- Dashboards for more providers.
