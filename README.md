@@ -286,7 +286,7 @@ make docker-build IMG=<registry>/plugin-metrics:dev
 ### Local environment (Tilt)
 
 ```bash
-cp dev/.env.example dev/.env   # set OPENEVEREST_VERSION while v2 is in pre-release
+cp dev/.env.example dev/.env   # OPENEVEREST_VERSION defaults to 2.0.0-rc.1
 make dev-up                    # k3d cluster + tilt up
 ```
 
