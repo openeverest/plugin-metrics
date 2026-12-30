@@ -37,7 +37,7 @@ if os.path.exists(local_env_file):
 install_openeverest = str2bool(os.getenv('INSTALL_OPENEVEREST', 'true'))
 openeverest_version = os.getenv('OPENEVEREST_VERSION', '')
 openeverest_helm_repo = os.getenv(
-    'OPENEVEREST_HELM_REPO', 'https://openeverest.github.io/helm-charts/')
+    'OPENEVEREST_HELM_REPO', 'https://openeverest.io/openeverest')
 
 install_prometheus = str2bool(os.getenv('INSTALL_PROMETHEUS', 'true'))
 prometheus_namespace = os.getenv('PROMETHEUS_NAMESPACE', 'monitoring')
@@ -102,10 +102,6 @@ if install_openeverest:
         '--create-namespace',
         '--set', 'server.initialAdminPassword={0}'.format(ui_admin_password),
         '--set', 'telemetry=false',
-        '--set', 'upgrade.preflightChecks=false',
-        '--set', 'kube-state-metrics.enabled=false',
-        '--set', 'monitoring.replicaCount=0',
-        '--set', 'createMonitoringResources=false',
     ]
     if openeverest_version:
         core_flags = core_flags + ['--version', openeverest_version]
